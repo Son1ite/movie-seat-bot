@@ -1,0 +1,33 @@
+name = "movie-seat-bot"
+main = "src/worker.js"
+compatibility_date = "2026-08-24"
+
+# Cloudflare's tightest supported Cron Trigger interval is 1 minute
+# ("* * * * *"). The Free plan allows up to 3 Cron Triggers total and
+# gives ~10ms of CPU time per invocation (this does not count time spent
+# waiting on fetch() calls, only actual JS execution time).
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "SEAT_BOT_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[vars]
+CINEMA_ID = "96"
+MOVIE_NAME = "The Odyssey"
+TARGET_SEATS = "M14,M15,M16"
+RECLINER_TICKET_CODE = "0011"
+DAY_FILTER = "Fri,Sat"
+TARGET_TIME = "17:40"
+TIME_TOLERANCE_MIN = "10"
+DISCOVERY_INTERVAL_MIN = "20"
+DISCOVERY_DAYS_AHEAD = "35"
+BOOKING_SOURCE = "www|movies"
+GUEST_NAME = "REPLACE_ME"
+GUEST_EMAIL = "REPLACE_ME"
+GUEST_PHONE = "REPLACE_ME"
+
+# Set with: wrangler secret put NTFY_TOPIC
+# (kept as a secret rather than a plain var since anyone who knows your
+# ntfy.sh topic name can read your notifications)
