@@ -156,6 +156,7 @@ async function discoverSessions(env, log) {
 
   const matches = [];
   const today = new Date();
+  let sawMovieWindow = false;
 
   for (let offset = 0; offset <= daysAhead; offset++) {
     const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset));
@@ -172,7 +173,17 @@ async function discoverSessions(env, log) {
     }
 
     const movie = (json.Data.Movies || []).find((m) => m.Name === env.MOVIE_NAME);
-    if (!movie) continue; // movie not published for this date yet, or run has ended
+    if (!movie) {
+      // Per captured-requests.md #1, the published window is contiguous —
+      // once we've seen the movie and then hit a date without it, we're
+      // past the end of the window. Stop scanning instead of always
+      // burning daysAhead+1 subrequests (Workers free plan allows 50
+      // external subrequests per invocation, shared with seat polling in
+      // the same cycle).
+      if (sawMovieWindow) break;
+      continue; // movie not published for this date yet, or run has ended
+    }
+    sawMovieWindow = true;
     const cinema = (movie.CinemaModels || []).find((c) => String(c.Id) === String(env.CINEMA_ID));
     if (!cinema) continue;
 
@@ -241,9 +252,12 @@ async function getSeatStatus(env, sessionId, targetSeats) {
     (t) => t.Code === env.RECLINER_TICKET_CODE && t.Name && !t.Name.toLowerCase().includes("cinebuzz")
   );
 
-  const setCookie = res.headers.get("set-cookie");
+  // Workers' Headers.get("set-cookie") only ever returns one Set-Cookie
+  // value even when the response set several — getSetCookie() is the
+  // Workers/WHATWG-documented way to get all of them.
+  const setCookies = res.headers.getSetCookie();
 
-  return { statuses, reclinerTicket, setCookie, raw: json };
+  return { statuses, reclinerTicket, setCookies, raw: json };
 }
 
 // ---------------------------------------------------------------------
@@ -271,8 +285,8 @@ async function placeHoldAndNotify(env, session, targetSeats, seatStatus, log) {
     "Content-Type": "application/json",
     "x-evt-seq": String(targetSeats.length),
   };
-  if (seatStatus.setCookie) {
-    headers["Cookie"] = seatStatus.setCookie.split(";")[0];
+  if (seatStatus.setCookies && seatStatus.setCookies.length) {
+    headers["Cookie"] = seatStatus.setCookies.map((c) => c.split(";")[0]).join("; ");
   }
 
   const res = await siteFetch(
